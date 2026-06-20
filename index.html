@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caixa Quermesse 2026 - Versão 1.0 Final</title>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f1f8f1}
+header{background:#1f6f3d;color:#fff;text-align:center;padding:15px}
+.card{background:#fff;margin:10px;padding:9px 10px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.category-title{margin:18px 10px 8px;padding:12px;border-radius:10px;font-size:18px;font-weight:bold;box-shadow:0 1px 4px rgba(0,0,0,.15);letter-spacing:.3px}
+.cat-comidas{background:#1f6f3d;color:white}
+.cat-bebidas{background:#123a6d;color:white}
+.cat-doces{background:#b22222;color:white}
+.cat-brincadeiras{background:#e69500;color:#111}
+.item{display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+.produto-nome{font-weight:bold}
+.produto-preco{font-weight:bold;color:#1f6f3d;margin-top:3px}
+button{cursor:pointer;border:none;border-radius:8px;padding:10px;margin:3px}
+.btn-green{background:#1f6f3d;color:white}
+.btn-yellow{background:#f0c419;color:#111}
+.btn-red{background:#b22222;color:white}
+.ctrl button{width:35px;height:35px;padding:0;font-size:18px}
+#resumo{position:sticky;bottom:0;background:white;border-top:3px solid #1f6f3d;padding:12px}
+footer{text-align:center;font-size:12px;color:#666;padding:15px}
+#relatorioTela{display:none}
+</style>
+</head>
+<body>
+<header>
+<h2>Paróquia Santo Antônio dos Bancários</h2>
+<h3>Caixa Quermesse 2026</h3>
+</header>
+
+<div id="caixaTela"></div>
+
+<div id="relatorioTela" class="card">
+<h2>📊 Relatório</h2>
+<div id="relatorioConteudo"></div><br>
+<button class="btn-green" onclick="voltar()">⬅ Voltar</button>
+<button class="btn-green" onclick="exportarExcel()">📄 Exportar Excel</button>
+<button class="btn-red" onclick="apagarRelatorio()">🗑 Apagar Relatório</button>
+</div>
+
+<div id="resumo">
+<h3>Pedido Atual</h3>
+<div id="pedidoAtual">Nenhum item</div>
+<p><b>Itens:</b> <span id="itens">0</span></p>
+<p><b>Total:</b> R$ <span id="total">0,00</span></p>
+
+<button class="btn-yellow" onclick="limparPedido()">🧹 Limpar</button>
+<button class="btn-green" onclick="finalizarVenda()">✅ Finalizar Venda</button>
+<button class="btn-green" onclick="abrirRelatorio()">📊 Relatório</button>
+<button class="btn-red" onclick="desfazerUltima()">↩ Desfazer Última Venda</button>
+</div>
+
+<footer>
+Criado e desenvolvido por Victhor Faria<br>
+Versão 1.0 Final
+</footer>
+
+<script>
+const grupos=[
+{
+ titulo:"🍽️ COMIDAS",
+ classe:"cat-comidas",
+ nomeExportacao:"Comidas",
+ itens:[
+  ["Caldo Verde",15],["Caldo de Feijão",15],
+  ["Churrasco",12],["Pastel",12],
+  ["Pizza",10],["Cachorro Quente",10],["Fogazza",10],
+  ["Batata Frita",8],["Milho",8],
+  ["Pipoca",3]
+ ]
+},
+{
+ titulo:"🥤 BEBIDAS",
+ classe:"cat-bebidas",
+ nomeExportacao:"Bebidas",
+ itens:[
+  ["Vinho Quente (garrafa)",12],["Quentão (garrafa)",12],
+  ["Cerveja Heineken",10],
+  ["Refrigerante",8],["Suco",8],["Cerveja Budweiser",8],
+  ["Vinho Quente (copo)",6],["Quentão (copo)",6],
+  ["Água",4]
+ ]
+},
+{
+ titulo:"🍓 DOCES",
+ classe:"cat-doces",
+ nomeExportacao:"Doces",
+ itens:[
+  ["Morango no Espeto",14],
+  ["Doce",8]
+ ]
+},
+{
+ titulo:"🎯 BRINCADEIRAS",
+ classe:"cat-brincadeiras",
+ nomeExportacao:"Brincadeiras",
+ itens:[
+  ["Brincadeiras",5]
+ ]
+}
+];
+
+const produtos=grupos.flatMap(g=>g.itens);
+
+let pedido={};
+let vendas=JSON.parse(localStorage.getItem("quermesse_vendas")||"[]");
+
+const caixa=document.getElementById("caixaTela");
+
+grupos.forEach(grupo=>{
+ const titulo=document.createElement("div");
+ titulo.className="category-title " + grupo.classe;
+ titulo.innerText=grupo.titulo;
+ caixa.appendChild(titulo);
+
+ grupo.itens.forEach(([nome,preco])=>{
+  pedido[nome]=0;
+  const div=document.createElement("div");
+  div.className="card item";
+  div.innerHTML=`<div>
+    <div class="produto-nome">${nome}</div>
+    <div class="produto-preco">R$ ${preco.toFixed(2).replace(".",",")}</div>
+  </div>
+  <div class="ctrl">
+  <button onclick="alterar('${nome}',-1)">-</button>
+  <span id="q_${nome}" style="padding:0 10px">0</span>
+  <button onclick="alterar('${nome}',1)">+</button>
+  </div>`;
+  caixa.appendChild(div);
+ });
+});
+
+function alterar(nome,v){
+ pedido[nome]=Math.max(0,pedido[nome]+v);
+ document.getElementById("q_"+nome).innerText=pedido[nome];
+ atualizar();
+}
+
+function atualizar(){
+ let itens=0,total=0,res=[];
+ produtos.forEach(([n,p])=>{
+  if(pedido[n]>0){
+   res.push(`${pedido[n]}x ${n}`);
+   itens+=pedido[n];
+   total+=pedido[n]*p;
+  }
+ });
+ document.getElementById("pedidoAtual").innerHTML=res.length?res.join("<br>"):"Nenhum item";
+ document.getElementById("itens").innerText=itens;
+ document.getElementById("total").innerText=total.toFixed(2).replace(".",",");
+}
+
+function limparPedido(){
+ for(let k in pedido){
+  pedido[k]=0;
+  document.getElementById("q_"+k).innerText=0;
+ }
+ atualizar();
+}
+
+function finalizarVenda(){
+ const qtd=Object.values(pedido).reduce((a,b)=>a+b,0);
+ if(!qtd){alert("Selecione ao menos um item.");return;}
+ if(!confirm("Confirmar venda?")) return;
+ vendas.push(JSON.parse(JSON.stringify(pedido)));
+ localStorage.setItem("quermesse_vendas",JSON.stringify(vendas));
+ alert("Venda registrada com sucesso!");
+ limparPedido();
+}
+
+function abrirRelatorio(){
+ let total=0, cont={};
+ produtos.forEach(([n])=>cont[n]=0);
+
+ vendas.forEach(v=>{
+  produtos.forEach(([n,p])=>{
+   cont[n]+=v[n]||0;
+   total+=(v[n]||0)*p;
+  });
+ });
+
+ let html=`<p><b>Vendas realizadas:</b> ${vendas.length}</p>`;
+ html+=`<p><b>Valor arrecadado:</b> R$ ${total.toFixed(2).replace(".",",")}</p>`;
+ html+="<h3>Produtos vendidos</h3>";
+
+ grupos.forEach(grupo=>{
+  html+=`<h4>${grupo.titulo}</h4>`;
+  grupo.itens.forEach(([n])=>{
+   html+=`${n}: ${cont[n]}<br>`;
+  });
+ });
+
+ document.getElementById("relatorioConteudo").innerHTML=html;
+ document.getElementById("caixaTela").style.display="none";
+ document.getElementById("relatorioTela").style.display="block";
+}
+
+function voltar(){
+ document.getElementById("relatorioTela").style.display="none";
+ document.getElementById("caixaTela").style.display="block";
+}
+
+function desfazerUltima(){
+ if(vendas.length===0){alert("Não há vendas registradas.");return;}
+ if(confirm("Deseja desfazer a última venda?")){
+  vendas.pop();
+  localStorage.setItem("quermesse_vendas",JSON.stringify(vendas));
+  alert("Última venda removida.");
+ }
+}
+
+function apagarRelatorio(){
+ if(confirm("ATENÇÃO! Isso apagará todas as vendas registradas.")){
+  vendas=[];
+  localStorage.removeItem("quermesse_vendas");
+  abrirRelatorio();
+  alert("Relatório apagado.");
+ }
+}
+
+function exportarExcel(){
+ let cont={};
+ let total=0;
+ produtos.forEach(([n])=>cont[n]=0);
+ vendas.forEach(v=>{
+  produtos.forEach(([n,p])=>{
+   cont[n]+=v[n]||0;
+   total+=(v[n]||0)*p;
+  });
+ });
+
+ let csv="Relatório Caixa Quermesse 2026\n";
+ csv+="Paróquia Santo Antônio dos Bancários\n\n";
+ csv+="Vendas realizadas;"+vendas.length+"\n";
+ csv+="Valor arrecadado;R$ "+total.toFixed(2).replace(".",",")+"\n\n";
+ csv+="Categoria;Produto;Quantidade\n";
+
+ grupos.forEach(grupo=>{
+  grupo.itens.forEach(([n])=>{
+   csv += grupo.nomeExportacao + ";" + n + ";" + cont[n] + "\n";
+  });
+ });
+
+ const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8;"});
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);
+ a.download="relatorio_quermesse_2026.csv";
+ a.click();
+}
+</script>
+</body>
+</html>
